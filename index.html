@@ -1,0 +1,592 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<title>Skaner plomb</title>
+
+<script src="https://unpkg.com/html5-qrcode"></script>
+
+<style>
+
+body{
+    background:#111;
+    color:white;
+    font-family:Arial,sans-serif;
+    padding:10px;
+}
+
+h1{
+    text-align:center;
+}
+
+.panel{
+    background:#222;
+    padding:15px;
+    margin-bottom:15px;
+    border-radius:12px;
+}
+
+input,button{
+    width:100%;
+    padding:15px;
+    margin-top:8px;
+    font-size:18px;
+    border-radius:8px;
+    border:0;
+}
+
+button{
+    background:#1976d2;
+    color:white;
+}
+
+.red{
+    background:#c62828;
+}
+
+.green{
+    background:#2e7d32;
+}
+
+#reader{
+    width:100%;
+}
+
+.licznik{
+    font-size:24px;
+    margin:10px 0;
+}
+
+.scan{
+    border-bottom:1px solid #555;
+    padding:8px;
+}
+
+.good{
+    color:#4caf50;
+}
+
+.bad{
+    color:#ff5252;
+}
+
+.info{
+    font-size:18px;
+}
+
+</style>
+
+</head>
+
+
+<body>
+
+
+<h1>📷 SKANER PLOMB</h1>
+
+
+<div class="panel">
+
+<input id="rejestracja"
+placeholder="Numer rejestracyjny">
+
+
+<input id="operator"
+placeholder="Operator">
+
+
+</div>
+
+
+<div class="panel">
+
+<div id="reader"></div>
+
+<div id="status">
+Uruchamianie kamery...
+</div>
+
+</div>
+
+
+
+<div class="panel">
+
+
+<button onclick="startRozladunek()">
+START ROZŁADUNEK
+</button>
+
+
+<button onclick="startSprzatanie()">
+START SPRZĄTANIE
+</button>
+
+
+<p>
+Rozładunek:
+<span id="czasRozladunku">
+00:00:00
+</span>
+</p>
+
+
+<p>
+Sprzątanie:
+<span id="czasSprzatania">
+00:00:00
+</span>
+</p>
+
+
+</div>
+
+
+
+
+<div class="panel
+<script>
+
+
+let plomby=[];
+
+let kamera=null;
+
+
+let startRoz=false;
+let startSprz=false;
+
+
+let sekRoz=0;
+let sekSprz=0;
+
+
+
+// URUCHOMIENIE KAMERY
+
+function uruchomKamere(){
+
+
+Html5Qrcode.getCameras()
+
+.then(c => {
+
+
+if(c.length===0){
+
+status.innerHTML=
+"Brak kamery";
+
+return;
+
+}
+
+
+kamera =
+new Html5Qrcode("reader");
+
+
+
+kamera.start(
+
+c[c.length-1].id,
+
+{
+fps:15,
+
+qrbox:{
+width:300,
+height:200
+}
+
+},
+
+
+(kod)=>{
+
+dodajPlombe(kod);
+
+},
+
+
+(error)=>{}
+
+)
+
+.then(()=>{
+
+status.innerHTML=
+"✅ Kamera aktywna";
+
+})
+
+.catch(e=>{
+
+status.innerHTML=
+"Błąd kamery: "+e;
+
+});
+
+
+})
+
+.catch(e=>{
+
+status.innerHTML=
+"Brak dostępu do aparatu";
+
+});
+
+
+}
+
+
+
+// AUTOMATYCZNY START
+
+window.onload=function(){
+
+uruchomKamere();
+
+wczytaj();
+
+};
+
+
+
+
+
+// DODAWANIE PLOMBY
+
+
+function dodajPlombe(kod){
+
+
+let komunikat=
+document.getElementById("status");
+
+
+
+if(
+!kod.startsWith("01")
+&&
+!kod.startsWith("05")
+){
+
+
+komunikat.innerHTML=
+"❌ Nieprawidłowa plomba";
+
+
+komunikat.className="bad";
+
+
+return;
+
+}
+
+
+
+
+
+if(
+plomby.some(
+x=>x.kod===kod
+)
+){
+
+
+komunikat.innerHTML=
+"⚠️ Plomba zeskanowana drugi raz";
+
+
+komunikat.className="bad";
+
+
+navigator.vibrate?.(300);
+
+
+return;
+
+}
+
+
+
+
+
+plomby.push({
+
+kod:kod,
+
+czas:new Date().toLocaleString()
+
+});
+
+
+
+komunikat.innerHTML=
+"✅ Dodano "+kod;
+
+
+komunikat.className="good";
+
+
+navigator.vibrate?.(100);
+
+
+
+aktualizuj();
+
+
+zapisz();
+
+
+}
+
+
+
+
+
+// AKTUALIZACJA LICZNIKÓW
+
+
+function aktualizuj(){
+
+
+
+let a =
+plomby.filter(
+x=>x.kod.startsWith("01")
+).length;
+
+
+
+let b =
+plomby.filter(
+x=>x.kod.startsWith("05")
+).length;
+
+
+
+document.getElementById("ilosc01").innerHTML=a;
+
+
+document.getElementById("ilosc05").innerHTML=b;
+
+
+document.getElementById("razem").innerHTML=
+plomby.length;
+
+
+
+
+let wynik="";
+
+
+plomby.forEach((x,i)=>{
+
+
+wynik+=`
+
+<div class="scan">
+
+${i+1}. ${x.kod}
+<br>
+${x.czas}
+
+</div>
+
+`;
+
+});
+
+
+document.getElementById("lista").innerHTML=
+wynik;
+
+
+
+liczWydajnosc();
+
+
+
+}
+
+
+
+
+
+
+// USUNIĘCIE OSTATNIEGO SKANU
+
+
+function usunOstatni(){
+
+
+plomby.pop();
+
+
+aktualizuj();
+
+
+zapisz();
+
+
+}
+
+
+
+
+
+
+// RESET
+
+
+function wyzeruj(){
+
+
+if(confirm(
+"Czy na pewno wyzerować raport?"
+)){
+
+
+plomby=[];
+
+
+sekRoz=0;
+
+sekSprz=0;
+
+
+aktualizuj();
+
+
+zapisz();
+
+
+}
+
+}
+
+
+
+
+
+// TIMERY
+
+
+function startRozladunek(){
+
+startRoz=true;
+
+}
+
+
+
+function startSprzatanie(){
+
+startSprz=true;
+
+}
+
+
+
+
+setInterval(()=>{
+
+
+if(startRoz){
+
+sekRoz++;
+
+}
+
+
+if(startSprz){
+
+sekSprz++;
+
+}
+
+
+
+document.getElementById("czasRozladunku").innerHTML=
+czas(sekRoz);
+
+
+document.getElementById("czasSprzatania").innerHTML=
+czas(sekSprz);
+
+
+
+liczWydajnosc();
+
+
+
+},1000);
+
+
+
+
+
+function czas(s){
+
+
+let h=Math.floor(s/3600);
+
+let m=Math.floor((s%3600)/60);
+
+let sek=s%60;
+
+
+
+return (
+
+String(h).padStart(2,"0")
++":"
++
+String(m).padStart(2,"0")
++":"
++
+String(sek).padStart(2,"0")
+
+);
+
+
+}
+
+
+
+
+
+function liczWydajnosc(){
+
+
+if(sekRoz>0){
+
+
+document.getElementById("wydajnosc").innerHTML=
+
+(
+plomby.length /
+sekRoz *
+60
+
+).toFixed(1);
+
+
+}
+
+
+}
+// ZAPIS DANYCH W TELEFONIE
+
+function zapisz(){
+
+let dane={
+
+rejestracja:
+document
